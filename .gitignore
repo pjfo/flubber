@@ -1,4 +1,10 @@
-node_modules/*
+__pycache__/
+*.pyc
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.venv/
 junk/*
 .DS_Store
 *.log
