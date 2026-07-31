@@ -65,9 +65,11 @@ plt.show()
 
 ### Demo
 
-A visual test page lives in `demos/`: every animation frame is precomputed by
-the Python package and embedded into a self-contained HTML file you can open
-directly in a browser.
+**[Live demo page](https://pjfo.github.io/flubber/)** — every animation frame
+on it is precomputed by the Python package (regenerated and deployed from
+`master` by GitHub Actions, which also runs the test suite).
+
+To build it locally instead:
 
 ```sh
 python demos/generate_demo.py
