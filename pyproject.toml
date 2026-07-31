@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flubber"
+version = "0.4.2"
+description = "Best-guess methods for smoothly interpolating and animating between 2-D shapes."
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Noah Veltman" }]
+requires-python = ">=3.9"
+dependencies = []
+keywords = ["shape", "morph", "tween", "svg", "animation", "triangulation"]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Graphics",
+]
+
+[project.urls]
+Homepage = "https://github.com/veltman/flubber"
+
+[tool.setuptools.packages.find]
+include = ["flubber*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
