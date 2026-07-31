@@ -1,277 +1,149 @@
-[![Build Status](https://travis-ci.org/veltman/flubber.svg?branch=master)](https://travis-ci.org/veltman/flubber)
-
 # flubber
 
-Some best-guess methods for smoothly interpolating between 2-D shapes.
+Some best-guess methods for smoothly interpolating between 2-D shapes — a pure-Python port of [veltman/flubber](https://github.com/veltman/flubber).
 
 ![Flubber in action](https://user-images.githubusercontent.com/2120446/27014160-e0ce7c04-4ea7-11e7-8da4-5dde839290eb.gif)
 
 ### Why?
 
-Let's say you want to animate between two SVG paths or canvas shapes in a visualization. If you plug in their coordinates or their path strings to something like `d3.transition()`, it might work if the shapes *correspond* to each other really well - for example, turning a triangle into a different triangle. But once your shapes don't really correspond, you'll get unpredictable results with weird inversions and sudden jumps.
+Let's say you want to animate between two SVG paths or canvas shapes in a visualization. If you plug their coordinates or their path strings into a naive interpolator, it might work if the shapes *correspond* to each other really well — for example, turning a triangle into a different triangle. But once your shapes don't really correspond, you'll get unpredictable results with weird inversions and sudden jumps.
 
 The goal of this library is to provide a best-guess interpolation for any two arbitrary shapes (or collections of shapes) that results in a reasonably smooth animation, without overthinking it.
 
 ### Installation
 
-In a browser (exposes the `flubber` global):
-
-```html
-<script src="https://unpkg.com/flubber@0.3.0"></script>
-```
-
-With NPM:
-
 ```sh
-npm install flubber
+pip install flubber
 ```
 
-And then import/require it:
-
-```js
-var flubber = require("flubber"); // Node classic
-import { interpolate } from "flubber" // ES6
-```
+The package is pure Python with **zero runtime dependencies** — the geometry and SVG machinery it needs (earcut triangulation, TopoJSON merging, SVG path parsing and arc-length measurement, the required d3 helpers) is ported directly into the package.
 
 ### How to use
 
-Flubber expects a shape input to be either an SVG path string or an array of `[x, y]` points (a "ring"):
+Flubber expects a shape input to be either an SVG path string or a list of `[x, y]` points (a "ring"):
 
-```js
-"M100,100 L200,100 L150,200Z" // A triangle as a path string
-[[100, 100], [200, 100], [150, 200]] // A triangle as a ring
+```python
+"M100,100 L200,100 L150,200Z"          # a triangle as a path string
+[[100, 100], [200, 100], [150, 200]]   # a triangle as a ring
 ```
 
-Flubber methods return **interpolators**, functions that you can call later with a value from 0 to 1 to get back the corresponding shape, where 0 is the beginning of the animation and 1 is the end.
+It doesn't matter whether your ring has a closing point identical to the first point. Mixing and matching input types is OK.
 
-Using D3, usage could look something like:
+Flubber methods return **interpolators**: callables you invoke with a value from 0 to 1, where 0 is the beginning of the animation and 1 is the end.
 
-```js
-var triangle = [[1, 0], [2, 2], [0, 2]],
-    pentagon = [[0, 0], [2, 0], [2, 1], [1, 2], [0, 1]];
+```python
+import flubber
 
-var interpolator = flubber.interpolate(triangle, pentagon);
+triangle = "M1,0 L2,2 L0,2 Z"
+pentagon = [[0, 0], [2, 0], [2, 1], [1, 2], [0, 1]]
 
-d3.select("path")
-    .transition()
-    .attrTween("d", function(){ return interpolator; });
+interpolator = flubber.interpolate(triangle, pentagon)
+
+interpolator(0)     # "M1,0 L2,2 L0,2 Z" (the original string, verbatim)
+interpolator(0.5)   # a path string halfway between the two shapes
+interpolator(1)     # path string for the pentagon
 ```
 
-Without D3, usage might look something like this:
-```js
-// Mixing and matching input types is OK
-var triangle = "M1,0 L2,2 L0,2 Z",
-    pentagon = [[0, 0], [2, 0], [2, 1], [1, 2], [0, 1]];
+Animating with matplotlib, for example:
 
-var interpolator = flubber.interpolate(triangle, pentagon);
+```python
+import flubber
+import matplotlib.pyplot as plt
+from matplotlib.animation import FuncAnimation
+from matplotlib.patches import Polygon
 
-requestAnimationFrame(draw);
+star = "M50,10 L61,40 L95,40 L67,60 L78,90 L50,72 L22,90 L33,60 L5,40 L39,40Z"
+interpolator = flubber.interpolate(star, [[20, 20], [80, 20], [80, 80], [20, 80]], string=False)
 
-function draw(time) {
-    var t = howFarAlongTheAnimationIsOnAScaleOfZeroToOne(time);
-    myPathElement.setAttribute("d", interpolator(t));
-    if (t < 1) {
-        requestAnimationFrame(draw);
-    }
-}
+fig, ax = plt.subplots()
+ax.set_xlim(0, 100); ax.set_ylim(100, 0); ax.set_aspect("equal")
+patch = ax.add_patch(Polygon(interpolator(0), closed=True))
+
+anim = FuncAnimation(fig, lambda f: patch.set_xy(interpolator(f / 60)), frames=61, interval=16)
+plt.show()
 ```
-
-Note: it doesn't matter whether your ring has a closing point identical to the first point.
 
 ### API
 
-#### flubber.interpolate(fromShape, toShape [, options])
+All functions take shapes as path strings or rings interchangeably. If a path string includes holes or multiple shapes, everything but the first outer shape is ignored.
 
-`fromShape` and `toShape` should each be a ring or an SVG path string. If your path string includes holes or multiple shapes in a single string, everything but the first outer shape will be ignored.
+Common keyword options:
 
-This returns a function that takes a value `t` from 0 to 1 and returns the in-between shape:
+* `string` — whether interpolators return SVG path strings (`True`, default) or rings (lists of `[x, y]` points).
+* `max_segment_length` — before interpolating, long segments are subdivided so none exceeds this length; the lower the number, the smoother the animation, at the expense of performance. Pass `None`, `False`, or `math.inf` for no smoothing. (default: `10`)
 
-```js
-var interpolator = flubber.interpolate(triangle, octagon);
+#### flubber.interpolate(from_shape, to_shape, max_segment_length=10, string=True)
 
-interpolator(0); // returns an SVG triangle path string
-interpolator(0.5); // returns something halfway between the triangle and the octagon
-interpolator(1); // returns an SVG octagon path string
+Returns an interpolator between two shapes:
+
+```python
+interpolator = flubber.interpolate(triangle, octagon)
+
+interpolator(0)    # an SVG triangle path string
+interpolator(0.5)  # something halfway between the triangle and the octagon
+interpolator(1)    # an SVG octagon path string
 ```
 
-`options` can include the following keys:
+When an input was given as a path string, the interpolator returns that exact original string at `t ≈ 0` / `t ≈ 1` (within `1e-4`), so animations start and end pixel-perfect.
 
-`string`: whether to output results as an SVG path string or an array of points. (default: `true`)  
-`maxSegmentLength`: the lower this number is, the smoother the resulting animation will be, at the expense of performance. Represents a number in pixels (if no transforms are involved). Set it to `false` or `Infinity` for no smoothing. (default: `10`)
+#### flubber.separate(from_shape, to_shapes, max_segment_length=10, string=True, single=False)
 
-[.interpolate() in action with SVG paths as input](https://veltman.github.io/flubber/demos/basic-svg.html)
+Interpolate from one shape to a list of shapes: the source is triangulated and split into `len(to_shapes)` pieces, each matched with a target. Returns a list of interpolators (one per target), or — with `single=True` — one interpolator producing a joined path string (or a list of rings when `string=False`).
 
-[.interpolate() in action with GeoJSON coordinates as input](https://veltman.github.io/flubber/demos/basic-array.html)
-
-#### flubber.toCircle(fromShape, x, y, r[, options])
-
-Like `interpolate()`, but for the specific case of transforming the shape to a circle centered at `[x, y]` with radius `r`.
-
-```js
-var interpolator = flubber.toCircle(triangle, 100, 100, 10);
-
-interpolator(0); // returns an SVG triangle path string
-interpolator(0.5); // returns something halfway between the triangle and the circle
-interpolator(1); // returns a circle path string centered at 100, 100 with a radius of 10
+```python
+interpolators = flubber.separate(square, [triangle1, triangle2, triangle3])
+frame = " ".join(fn(0.5) for fn in interpolators)
 ```
 
-[.toCircle() in action](https://veltman.github.io/flubber/demos/circles.html)
+#### flubber.combine(from_shapes, to_shape, max_segment_length=10, string=True, single=False)
 
-#### flubber.toRect(fromShape, x, y, width, height[, options])
+The reverse of `separate()`: interpolate from a list of shapes down to one.
 
-Like `interpolate()`, but for the specific case of transforming the shape to a rectangle with the upper-left corner `[x, y]` and the dimensions `width` x `height`.
+#### flubber.interpolate_all(from_shapes, to_shapes, max_segment_length=10, string=True, single=False)
 
-```js
-var interpolator = flubber.toRect(triangle, 10, 50, 100, 200);
+Pairwise interpolation between two equal-length lists of shapes. Returns a list of interpolators, or one combined interpolator with `single=True`.
 
-interpolator(0); // returns an SVG triangle path string
-interpolator(0.5); // returns something halfway between the triangle and the rectangle
-interpolator(1); // returns a rectangle path string from [10, 50] in the upper left to [110, 250] in the lower right
-```
+#### flubber.to_circle(from_shape, x, y, radius, ...) / flubber.from_circle(x, y, radius, to_shape, ...)
 
-[.toRect() in action](https://veltman.github.io/flubber/demos/rects.html)
+Like `interpolate()`, but for the specific case of transforming a shape to/from a circle centered at `(x, y)` with the given radius. Accepts `max_segment_length` and `string` keywords.
 
-#### flubber.fromCircle(x, y, r, toShape[, options])
+#### flubber.to_rect(from_shape, x, y, width, height, ...) / flubber.from_rect(x, y, width, height, to_shape, ...)
 
-Like `toCircle()` but reversed.
+Interpolate a shape to/from a rectangle with top-left corner `(x, y)`. Accepts `max_segment_length` and `string` keywords.
 
-#### flubber.fromRect(x, y, width, height, toShape[, options])
+#### flubber.to_path_string(ring)
 
-Like `toRect()` but reversed.
+Join a ring into an SVG path string: `to_path_string([[1, 1], [2, 1], [1.5, 2]])` → `"M1,1L2,1L1.5,2Z"`.
 
-#### flubber.separate(fromShape, toShapeList[, options])
+#### flubber.split_path_string(path_string)
 
-If you're trying to interpolate between a single shape and multiple shapes (for example, a group of three circles turning into a single big circle), this method will break your shapes into pieces so you can animate between the two sets.  This isn't terribly performant and has some quirks but it tends to get the job done.
+Split a path string with multiple subpaths into a list of single-subpath strings: `split_path_string("M1,1 L2,1 M3,3 L4,3")` → `["M1 1L2 1", "M3 3L4 3"]`.
 
-`fromShape` should be a ring or SVG path string, and `toShapeList` should be an array of them.
+### Differences from the JavaScript original
 
-The options are the same as for `interpolate()`, with the additional option of `single`, which defaults to `false`.
+This port aims for output parity with flubber.js 0.4.2 — the test suite checks path strings byte-for-byte against golden outputs generated by the original library under Node (curve-sampled paths may differ from a specific JS engine in the last floating-point digit).
 
-If `single` is false, this returns an array of `n` interpolator functions, where `n` is the length of `toShapeList`.  If `single` is set to true this returns one interpolator that combines things into one giant path string or one big array of rings.
+* Names are pythonic: `interpolateAll` → `interpolate_all`, `toCircle` → `to_circle`, `maxSegmentLength` → `max_segment_length`, etc. Options are keyword arguments instead of an options object.
+* Invalid inputs raise `TypeError` (as in JS); asking `separate()` for more pieces than available raises `ValueError` (JS used `RangeError`).
+* Number formatting inside path strings follows JavaScript's `Number::toString` (e.g. `100`, not `100.0`), so output strings are drop-in compatible with the JS library's.
+* Curved paths are always measured with the ported svg-path-properties code; there is no browser-DOM measurement branch.
 
-```js
-// returns an array of two interpolator functions
-var interpolators = flubber.separate(triangle, [square, otherSquare]);
+### What could be better?
 
-d3.selectAll("path")
-    .data(interpolators)
-    .transition()
-    .attrTween("d", function(interpolator) { return interpolator; });
-```
-
-[.separate() in action](https://veltman.github.io/flubber/demos/multiple-distinct.html)
-
-```js
-// returns a single interpolator function
-var combinedInterpolator = flubber.separate(triangle, [square, otherSquare], { single: true });
-
-// This one path element will be two squares at the end
-d3.select("path")
-    .transition()
-    .attrTween("d", function() { return combinedInterpolator; });
-```
-
-[.separate({ single: true }) in action](https://veltman.github.io/flubber/demos/multiple.html)
-
-#### flubber.combine(fromShapeList, toShape[, options])
-
-Like `separate()` but reversed.
-
-#### flubber.interpolateAll(fromShapeList, toShapeList[, options])
-
-Like `separate()` or `combine()` but instead expects two arrays of shapes the same length (e.g. an array of three triangles turning into an array of three squares). The shapes will be matched up in the order of the arrays (the first `fromShapeList` item will turn into the first `toShapeList` item, and so on).
-
-[.interpolateAll() in action](https://veltman.github.io/flubber/demos/all-distinct.html)
-
-[.interpolateAll({ single: true }) in action](https://veltman.github.io/flubber/demos/all.html)
-
-#### flubber.toPathString(ring)
-
-A helper function for converting an array of points to an SVG path string.
-
-```js
-flubber.toPathString([[1, 1], [2, 1], [1.5, 2]]);
-// Returns "M1,1L2,1L1.5,2Z"
-```
-
-#### flubber.splitPathString(pathString)
-
-A helper function for splitting an SVG path string that might contain multiple shapes into an array of one-shape path strings.
-
-```js
-flubber.splitPathString("M1,1 L2,1 L1.5,2Z M3,3 L4,3 L3.5,4 Z");
-// Returns ["M1,1 L2,1 L1.5,2Z", "M3,3 L4,3 L3.5,4 Z"]
-```
-
-### Examples
-
-*Note: most of these demos use D3 to keep the code concise, but this can be used with any library, or with no library at all.*
-
-[Morphing SVG paths](https://veltman.github.io/flubber/demos/basic-svg.html)
-
-[Morphing GeoJSON coordinates](https://veltman.github.io/flubber/demos/basic-array.html)
-
-[Morphing to and from circles](https://veltman.github.io/flubber/demos/circles.html)
-
-[Morphing to and from rectangles](https://veltman.github.io/flubber/demos/rects.html)
-
-[Morphing between one shape and multiple shapes](https://veltman.github.io/flubber/demos/multiple.html) (one element)
-
-[Morphing between one shape and multiple shapes](https://veltman.github.io/flubber/demos/multiple-distinct.html) (multiple elements)
-
-[Morphing between two sets of multiple shapes](https://veltman.github.io/flubber/demos/all.html)
-
-[Vanilla JS + Canvas](https://veltman.github.io/flubber/demos/vanilla-canvas.html)
-
-[Medley of different methods](https://veltman.github.io/flubber/demos/medley.html)
-
-### To do
-
-* Maintain original vertices when polygonizing a path string with curves
-* Add `force: true` option to collapse small additional polygons onto the perimeter of the largest
-* Support unclosed lines
-* Use curves between points for `fromCircle()` and `toCircle()`
-* Deal with holes?
-* Accept SVG elements as arguments instead of just path strings?
-* Add pre-simplification as an option
-* Simulated annealing or random swapping for multishape matching?
-
-### Video
-
-[OpenVisConf 2017 talk about shape interpolation](https://www.youtube.com/watch?v=PLc1y-gim_0)
-
-### Alternatives
-
-[react-svg-morph](https://github.com/gorangajic/react-svg-morph) - utility for morphing between two SVGs in React
-
-[GreenSock MorphSVG plugin](https://greensock.com/morphSVG) - GSAP shape morphing utility (costs money, not open source)
-
-[d3.geo2rect](https://github.com/sebastian-meier/d3.geo2rect) - a plugin for morphing between GeoJSON and a rectangular SVG grid
-
-[d3-interpolate-path](https://github.com/pbeshai/d3-interpolate-path) - a D3 interpolator to interpolate between two unclosed lines, for things like line chart transitions with mismatched data
-
-[Wilderness](https://github.com/colinmeinke/wilderness) - an SVG manipulation and animation library
-
-[Cirque](https://github.com/two-n/cirque) - JS utility for morphing between circles and polygons
+* If two shapes have the same number of points, the point-matching heuristic (least squared distance between vertices under rotation) could be smarter.
+* `separate()`/`combine()` piece matching uses centroid distance with a brute-force permutation for up to 8 pieces, and gives up beyond that.
+* Holes in shapes aren't supported.
 
 ### Credits
 
-Many thanks to:
+This is a port of [flubber](https://github.com/veltman/flubber) by [Noah Veltman](https://github.com/veltman); the interpolation algorithms and API design are his. The port also includes Python translations of the required subsets of these libraries (vendored as private modules):
 
-* Mike Bostock for [D3](https://d3js.org/) and [TopoJSON](https://github.com/topojson/topojson)
-* Vladimir Agafonkin and Mapbox for [earcut](https://github.com/mapbox/earcut)
-* Roger Veciana Rovira for [svg-path-properties](https://github.com/rveciana/svg-path-properties)
-* Fontello for [svgpath](https://github.com/fontello/svgpath)
-* Rich Harris for [Rollup](https://github.com/rollup/rollup) and [Bublé](http://buble.surge.sh/)
+* [earcut](https://github.com/mapbox/earcut) (ISC) — polygon triangulation
+* [topojson-client](https://github.com/topojson/topojson-client) (ISC) — arc-based topology merging
+* [svgpath](https://github.com/fontello/svgpath) (MIT) — SVG path parsing and normalization
+* [svg-path-properties](https://github.com/rveciana/svg-path-properties) (MIT) — arc-length measurement of curves
+* [d3-polygon](https://github.com/d3/d3-polygon) (BSD-3-Clause) — polygon area/centroid/length
 
 ### License
 
-MIT License
-
-Copyright (c) 2017 Noah Veltman
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+MIT — see [LICENSE](LICENSE).
