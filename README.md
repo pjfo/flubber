@@ -63,6 +63,17 @@ anim = FuncAnimation(fig, lambda f: patch.set_xy(interpolator(f / 60)), frames=6
 plt.show()
 ```
 
+### Demo
+
+A visual test page lives in `demos/`: every animation frame is precomputed by
+the Python package and embedded into a self-contained HTML file you can open
+directly in a browser.
+
+```sh
+python demos/generate_demo.py
+open demos/index.html      # or just double-click it
+```
+
 ### API
 
 All functions take shapes as path strings or rings interchangeably. If a path string includes holes or multiple shapes, everything but the first outer shape is ignored.
