@@ -84,15 +84,17 @@ class Morph(Scene):
         self.play(FlubberTransform(circle, Star(outer_radius=1.5)))
 ```
 
-`FlubberTransform(mobject, target, max_segment_length=None, replace_mobject_with_target_in_scene=False, **animation_kwargs)` handles any combination of subpath counts automatically: one-to-one shapes use `interpolate`, one-to-many uses `separate`, many-to-one uses `combine`, and unequal many-to-many pads the smaller side and uses `interpolate_all`. `VGroup`s work — the whole family's subpaths are morphed.
+`FlubberTransform(mobject, target, max_segment_length=None, match_center=False, tile=None, replace_mobject_with_target_in_scene=False, **animation_kwargs)` handles any combination of subpath counts automatically: one-to-one shapes use `interpolate`, one-to-many uses `separate`, many-to-one uses `combine`, and unequal many-to-many pads the smaller side and uses `interpolate_all`. `VGroup`s work — the whole family's subpaths are morphed.
 
 Helpers `vmobject_to_rings(vmob, max_segment_length=None)`, `rings_to_vmobject(rings, z=0.0, template=None)`, and `apply_rings(vmob, rings, z=0.0)` convert between VMobject subpaths and flubber rings if you want to drive the core flubber API yourself (e.g. with a `ValueTracker` and an updater).
 
 Notes:
 
 * Here `max_segment_length` is in **Manim scene units**, not SVG pixels; when omitted it defaults to 1/50 of the shapes' combined bounding box, which roughly matches the density flubber's default of `10` gives a typical SVG.
+* Like `Transform`, the morph ends at the target's **absolute position** — position the target first (e.g. `target.move_to(source)`) if the shape shouldn't travel, or pass `match_center=True` to morph in place (the target's shape is recentered onto the source).
 * During the morph the mobject renders as a single flat-styled outline (fill/stroke are interpolated between the two shapes' styles); when the animation finishes it becomes an exact copy of the target, restoring per-submobject styles. `lag_ratio` has no effect.
-* Open subpaths are treated as closed rings; holes render as separate filled shapes while morphing (flubber has no hole support).
+* Open subpaths (lines, arcs, unclosed curves) morph as open paths — no phantom closing edge is drawn. Pairs where at least one side is open use endpoint-aligned arc-length resampling instead of flubber's closed-ring alignment; a closed partner is cut at the best-matching point and rendered as a loop. Holes still render as separate filled shapes while morphing (flubber has no hole support).
+* One↔many morphs tile the single shape into pieces (flubber's `separate`/`combine`) only when it is closed and has visible fill — on a stroke-only shape the pieces' internal seams would show as stray lines, so the pieces instead morph to/from coincident copies of the full outline. Pass `tile=True`/`tile=False` to force either strategy.
 * Don't feed raw SVG path strings (y-down pixel coordinates) into the same morph as scene-space mobjects — convert them with Manim's `SVGMobject` first.
 
 Try the demo scenes (pre-rendered videos are on the
