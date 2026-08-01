@@ -212,3 +212,104 @@ class TestFlubberTransform:
         for i in range(21):
             anim.interpolate(i / 20)
             assert np.isfinite(source.get_all_points()).all()
+
+
+class TestOpenPaths:
+    def make(self, source, target, **kwargs):
+        kwargs.setdefault("rate_func", manim.linear)
+        anim = FlubberTransform(source, target, **kwargs)
+        anim.begin()
+        return anim
+
+    def _max_gap(self, vmob):
+        """Largest jump between consecutive anchor points of a subpath."""
+        gaps = []
+        for sp in vmob.get_subpaths():
+            anchors = sp[::4]
+            if len(anchors) > 1:
+                gaps.append(
+                    np.linalg.norm(np.diff(anchors[:, :2], axis=0), axis=1).max()
+                )
+        return max(gaps) if gaps else 0.0
+
+    def test_open_subpath_detected(self):
+        from flubber.manim import _family_subpaths, _sample_subpath
+
+        line = _family_subpaths(manim.Line())[0]
+        circle = _family_subpaths(manim.Circle())[0]
+        assert _sample_subpath(line, 0.1)[1] is False
+        assert _sample_subpath(circle, 0.1)[1] is True
+
+    def test_line_to_arc_has_no_closing_chord(self):
+        source = manim.Line()
+        target = manim.Arc()
+        anim = self.make(source, target)
+        # Arc() spans a quarter circle of radius 1; its chord would be a
+        # segment of length sqrt(2). Sampled segments are far shorter.
+        for alpha in (0.01, 0.5, 0.99):
+            anim.interpolate(alpha)
+            assert self._max_gap(source) < 0.5
+
+    def test_open_morph_lands_on_target(self):
+        source = manim.Line()
+        target = manim.Arc()
+        anim = self.make(source, target)
+        anim.interpolate(1)
+        end_bbox = bbox(source)
+        anim.finish()
+        assert in_delta(list(bbox(source)), list(end_bbox), 1e-2)
+        assert in_delta(list(bbox(source)), list(bbox(manim.Arc())), 1e-2)
+
+    def test_closed_partner_still_renders_closed(self):
+        source = manim.Circle(radius=1)
+        target = manim.Line()
+        anim = self.make(source, target)
+        anim.interpolate(0)
+        # drawn as an open loop with coincident endpoints
+        sp = source.get_subpaths()[0]
+        assert np.linalg.norm(sp[0][:2] - sp[-1][:2]) < 1e-6
+
+    def test_apply_rings_open_flag(self):
+        vmob = manim.VMobject()
+        ring = [[0, 0], [2, 0], [2, 2]]
+        apply_rings(vmob, [ring], closed=[False])
+        sp = vmob.get_subpaths()[0]
+        assert np.linalg.norm(sp[0][:2] - sp[-1][:2]) > 1.9  # no closing edge
+        apply_rings(vmob, [ring], closed=[True])
+        sp = vmob.get_subpaths()[0]
+        assert np.linalg.norm(sp[0][:2] - sp[-1][:2]) < 1e-9
+
+    def test_apply_rings_dedups_coincident_points(self):
+        vmob = manim.VMobject()
+        ring = [[0, 0], [0, 0], [1, 0], [1, 0], [1, 1]]
+        apply_rings(vmob, [ring], closed=[False])
+        anchors = vmob.get_subpaths()[0][::4]
+        seg = np.linalg.norm(np.diff(anchors[:, :2], axis=0), axis=1)
+        assert (seg > 1e-9).all()
+
+
+class TestMatchCenter:
+    def test_match_center_morphs_in_place(self):
+        source = manim.Square(side_length=2).shift(4 * manim.LEFT)
+        target = manim.Circle(radius=1)  # at the origin
+        anim = FlubberTransform(
+            source, target, match_center=True, rate_func=manim.linear
+        )
+        anim.begin()
+        anim.interpolate(1)
+        x0, y0, x1, y1 = bbox(source)
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        assert in_delta([cx, cy], [-4, 0], 1e-2)
+        anim.finish()
+        x0, y0, x1, y1 = bbox(source)
+        assert in_delta([(x0 + x1) / 2, (y0 + y1) / 2], [-4, 0], 1e-6)
+
+    def test_default_moves_to_target_position(self):
+        source = manim.Square(side_length=2).shift(4 * manim.LEFT)
+        target = manim.Circle(radius=1)
+        anim = FlubberTransform(source, target, rate_func=manim.linear)
+        anim.begin()
+        anim.interpolate(1)
+        anim.finish()
+        x0, y0, x1, y1 = bbox(source)
+        assert in_delta([(x0 + x1) / 2, (y0 + y1) / 2], [0, 0], 1e-6)
