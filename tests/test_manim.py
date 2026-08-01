@@ -162,14 +162,16 @@ class TestFlubberTransform:
         assert in_delta(cx, -2, 1e-6)
 
     def test_one_to_many_uses_separate(self):
-        source = manim.Square(side_length=2)
+        # filled single side -> flubber's tiling separate
+        source = manim.Square(side_length=2, fill_opacity=1)
         anim = self.make(source, two_squares())
         assert len(anim._interpolators) == 2
         anim.interpolate(0.5)
         assert np.isfinite(source.get_all_points()).all()
 
     def test_many_to_one_uses_combine(self):
-        target = manim.Square(side_length=2)
+        # filled single side -> flubber's tiling combine
+        target = manim.Square(side_length=2, fill_opacity=1)
         anim = self.make(two_squares(), target)
         assert len(anim._interpolators) == 2
         anim.interpolate(0.5)
@@ -313,3 +315,52 @@ class TestMatchCenter:
         anim.finish()
         x0, y0, x1, y1 = bbox(source)
         assert in_delta([(x0 + x1) / 2, (y0 + y1) / 2], [0, 0], 1e-6)
+
+
+class TestTiling:
+    """1<->N strategy: tile only when the single side is closed and filled."""
+
+    def make(self, source, target, **kwargs):
+        kwargs.setdefault("rate_func", manim.linear)
+        anim = FlubberTransform(source, target, **kwargs)
+        anim.begin()
+        return anim
+
+    @staticmethod
+    def tiles(anim, side=2.0):
+        # tiling partitions the square, so some piece can't span the full
+        # outline; converged copies each cover the whole perimeter
+        for fn in anim._interpolators:
+            ring = np.asarray(fn(1.0))[:, :2]
+            spans = np.ptp(ring, axis=0)
+            if spans.min() < side - 1e-6:
+                return True
+        return False
+
+    def test_stroke_only_single_side_converges(self):
+        anim = self.make(two_squares(), manim.Square(side_length=2))
+        assert len(anim._interpolators) == 2
+        assert not self.tiles(anim)
+        assert anim._closed == [True, True]
+
+    def test_filled_single_side_tiles(self):
+        target = manim.Square(side_length=2, fill_opacity=0.8)
+        anim = self.make(two_squares(), target)
+        assert self.tiles(anim)
+
+    def test_tile_false_forces_convergence(self):
+        target = manim.Square(side_length=2, fill_opacity=0.8)
+        anim = self.make(two_squares(), target, tile=False)
+        assert not self.tiles(anim)
+
+    def test_tile_true_forces_tiling(self):
+        anim = self.make(two_squares(), manim.Square(side_length=2), tile=True)
+        assert self.tiles(anim)
+
+    def test_open_single_side_converges(self):
+        # an open shape has no interior to tile, filled or not
+        anim = self.make(manim.Arc(), two_squares())
+        assert anim._closed == [False, False]
+        for alpha in (0, 0.5, 1):
+            anim.interpolate(alpha)
+            assert np.isfinite(anim.mobject.get_all_points()).all()
