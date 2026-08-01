@@ -40,7 +40,8 @@ jobs:
           cp demos/index.html _site/index.html
           cp demos/manim.html _site/manim.html
           cp demos/flubber_demo.mp4 demos/flubber_vs_transform.mp4 \
-             demos/flubber_demo.webm demos/flubber_vs_transform.webm _site/
+             demos/flubber_demo.webm demos/flubber_vs_transform.webm \
+             demos/star_in_star.mp4 demos/star_in_star.webm _site/
 
       - uses: actions/upload-pages-artifact@v3
         with:

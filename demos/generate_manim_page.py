@@ -66,10 +66,21 @@ clean, simple polygon throughout the morph.</p>
   <source src="flubber_vs_transform.webm" type="video/webm"/>
 </video>
 
+<h2>Nested stars: Transform (left) vs FlubberTransform (right)</h2>
+<p class="note">A small five-pointed star — rotated 36° so its points aim at
+the troughs of the star around it — grows into the outer star. The native
+<code>Transform</code> spins and shears through the morph;
+<code>FlubberTransform</code> just grows the outline into place.</p>
+<video controls autoplay muted loop playsinline>
+  <source src="star_in_star.mp4" type="video/mp4"/>
+  <source src="star_in_star.webm" type="video/webm"/>
+</video>
+
 <h2>Render it yourself</h2>
 <pre><code>pip install flubber[manim]
 manim -qm demos/manim_flubber_demo.py FlubberDemo
-manim -qm demos/manim_flubber_demo.py FlubberVsTransform</code></pre>
+manim -qm demos/manim_flubber_demo.py FlubberVsTransform
+manim -qm demos/manim_flubber_demo.py StarInStar</code></pre>
 
 <h2>The example code (demos/manim_flubber_demo.py)</h2>
 <pre><code>{code}</code></pre>

@@ -48,10 +48,21 @@ clean, simple polygon throughout the morph.</p>
   <source src="flubber_vs_transform.webm" type="video/webm"/>
 </video>
 
+<h2>Nested stars: Transform (left) vs FlubberTransform (right)</h2>
+<p class="note">A small five-pointed star — rotated 36° so its points aim at
+the troughs of the star around it — grows into the outer star. The native
+<code>Transform</code> spins and shears through the morph;
+<code>FlubberTransform</code> just grows the outline into place.</p>
+<video controls autoplay muted loop playsinline>
+  <source src="star_in_star.mp4" type="video/mp4"/>
+  <source src="star_in_star.webm" type="video/webm"/>
+</video>
+
 <h2>Render it yourself</h2>
 <pre><code>pip install flubber[manim]
 manim -qm demos/manim_flubber_demo.py FlubberDemo
-manim -qm demos/manim_flubber_demo.py FlubberVsTransform</code></pre>
+manim -qm demos/manim_flubber_demo.py FlubberVsTransform
+manim -qm demos/manim_flubber_demo.py StarInStar</code></pre>
 
 <h2>The example code (demos/manim_flubber_demo.py)</h2>
 <pre><code>&quot;&quot;&quot;Demo scenes for the flubber ManimCE integration.
@@ -60,6 +71,7 @@ Render with:
 
     manim -pql demos/manim_flubber_demo.py FlubberDemo
     manim -pql demos/manim_flubber_demo.py FlubberVsTransform
+    manim -pql demos/manim_flubber_demo.py StarInStar
 
 Requires `pip install flubber[manim]`.
 &quot;&quot;&quot;
@@ -70,9 +82,11 @@ from manim import (
     GREEN,
     LEFT,
     ORANGE,
+    PI,
     PURPLE,
     RED,
     RIGHT,
+    TAU,
     TEAL,
     UP,
     YELLOW,
@@ -150,6 +164,53 @@ class FlubberVsTransform(Scene):
             run_time=2,
         )
         self.wait(0.5)
+
+
+class StarInStar(Scene):
+    &quot;&quot;&quot;A small star nested in a large one grows to fill it.
+
+    The inner star is rotated by 36 degrees (PI/5) so its points aim at the
+    troughs of the outer star, and sized so its tips exactly touch them.
+    Left: Manim&#x27;s Transform. Right: FlubberTransform.
+    &quot;&quot;&quot;
+
+    OUTER_RADIUS = 1.7
+    TROUGH_RADIUS = 0.75  # the outer star&#x27;s inner radius
+
+    def make_stars(self, center):
+        outer = Star(
+            n=5,
+            outer_radius=self.OUTER_RADIUS,
+            inner_radius=self.TROUGH_RADIUS,
+            start_angle=TAU / 4,
+            color=TEAL,
+            fill_opacity=0.85,
+        ).shift(center)
+        inner = Star(
+            n=5,
+            # tips reach exactly to the outer star&#x27;s troughs, proportions kept
+            outer_radius=self.TROUGH_RADIUS,
+            inner_radius=self.TROUGH_RADIUS**2 / self.OUTER_RADIUS,
+            start_angle=TAU / 4 + PI / 5,  # points aim at the outer troughs
+            color=YELLOW,
+            fill_opacity=0.85,
+        ).shift(center)
+        # faint outline of the target so the silhouette stays visible
+        ghost = outer.copy().set_fill(opacity=0).set_stroke(TEAL, width=2, opacity=0.4)
+        return inner, outer, ghost
+
+    def construct(self):
+        inner_l, outer_l, ghost_l = self.make_stars(3 * LEFT)
+        inner_r, outer_r, ghost_r = self.make_stars(3 * RIGHT)
+
+        self.add(ghost_l, ghost_r, inner_l, inner_r)
+        self.wait(0.4)
+        self.play(
+            Transform(inner_l, outer_l),
+            FlubberTransform(inner_r, outer_r),
+            run_time=2.5,
+        )
+        self.wait(0.6)
 </code></pre>
 </body>
 </html>
