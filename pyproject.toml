@@ -18,6 +18,9 @@ classifiers = [
     "Topic :: Multimedia :: Graphics",
 ]
 
+[project.optional-dependencies]
+manim = ["manim>=0.18"]
+
 [project.urls]
 Homepage = "https://github.com/veltman/flubber"
 

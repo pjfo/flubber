@@ -32,11 +32,15 @@ jobs:
           pip install -e . pytest
           python -m pytest -q
 
-      - name: Regenerate the demo page from current code
+      - name: Regenerate the demo pages from current code
         run: |
           python demos/generate_demo.py
+          python demos/generate_manim_page.py
           mkdir _site
           cp demos/index.html _site/index.html
+          cp demos/manim.html _site/manim.html
+          cp demos/flubber_demo.mp4 demos/flubber_vs_transform.mp4 \
+             demos/flubber_demo.webm demos/flubber_vs_transform.webm _site/
 
       - uses: actions/upload-pages-artifact@v3
         with:
