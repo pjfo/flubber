@@ -123,6 +123,13 @@ class FlubberTransform(Animation):
     ``combine``, and many-to-many uses ``interpolate_all`` (padding the
     smaller side by cycling copies of its rings when the counts differ).
 
+    ``separate``/``combine`` partition the single shape into tiles, whose
+    internal seams are visible on stroked shapes. By default tiling is
+    used only when the single shape is closed and has visible fill;
+    otherwise the pieces morph to/from coincident copies of the full
+    outline, so no seams are drawn. Pass ``tile=True``/``tile=False`` to
+    force either strategy.
+
     ``max_segment_length`` (scene units) controls sampling density; by
     default it is 1/50 of the combined bounding box of both shapes.
 
@@ -147,6 +154,7 @@ class FlubberTransform(Animation):
         target_mobject,
         max_segment_length=None,
         match_center=False,
+        tile=None,
         replace_mobject_with_target_in_scene=False,
         **kwargs,
     ):
@@ -161,6 +169,7 @@ class FlubberTransform(Animation):
         self.target_mobject = target_mobject
         self.max_segment_length = max_segment_length
         self.match_center = match_center
+        self.tile = tile
         self.replace_mobject_with_target_in_scene = (
             replace_mobject_with_target_in_scene
         )
@@ -189,8 +198,21 @@ class FlubberTransform(Animation):
         to_rings = [ring for ring, _ in to_sampled]
         from_closed = [c for _, c in from_sampled]
         to_closed = [c for _, c in to_sampled]
+        tile = self.tile
+        if tile is None:
+            # Piece tiling only reads as a shape splitting/merging when the
+            # single side is a closed region with visible fill; a stroke-only
+            # (or open) single shape would just show the seams as a wireframe.
+            if len(from_rings) == 1 and len(to_rings) > 1:
+                tile = from_closed[0] and _has_visible_fill(self.mobject)
+            elif len(to_rings) == 1 and len(from_rings) > 1:
+                tile = to_closed[0] and _has_visible_fill(
+                    self._effective_target
+                )
+            else:
+                tile = True
         self._interpolators, self._closed = _make_interpolators(
-            from_rings, from_closed, to_rings, to_closed, msl
+            from_rings, from_closed, to_rings, to_closed, msl, tile=tile
         )
         self._style0 = _style_carrier(self.mobject)
         self._style1 = _style_carrier(self._effective_target)
@@ -227,6 +249,14 @@ def _family_subpaths(vmob):
         if isinstance(member, VMobject):
             subpaths.extend(member.get_subpaths())
     return subpaths
+
+
+def _has_visible_fill(vmob):
+    return any(
+        member.get_fill_opacity() > 0
+        for member in vmob.family_members_with_points()
+        if isinstance(member, VMobject)
+    )
 
 
 def _default_msl(subpaths):
@@ -281,7 +311,9 @@ def _sample_subpath(subpath, msl):
     return ring, closed
 
 
-def _make_interpolators(from_rings, from_closed, to_rings, to_closed, msl):
+def _make_interpolators(
+    from_rings, from_closed, to_rings, to_closed, msl, tile=True
+):
     """Build per-piece interpolators and their rendered-closed flags.
 
     Closed-to-closed pairs use flubber. Pairs with an open end use
@@ -289,9 +321,13 @@ def _make_interpolators(from_rings, from_closed, to_rings, to_closed, msl):
     and cyclically rotates rings, which would draw points along an open
     path's phantom closing chord and move its gap.
 
-    The many side of separate/combine is flubber triangulation output
-    (closed pieces), so those calls stay pure flubber; the counterpart
-    subpath's own flag decides whether each piece renders closed.
+    With ``tile`` true, one-to-many/many-to-one use flubber's
+    ``separate``/``combine``, which partition the single shape into pieces
+    (closed triangulation output; the counterpart subpath's own flag
+    decides whether each piece renders closed). With ``tile`` false those
+    cases fall through to padding: the single ring is cycled so every
+    counterpart morphs to/from the full outline, and the copies coincide
+    at the single-shape end — no internal piece seams are ever drawn.
     """
     n_from, n_to = len(from_rings), len(to_rings)
     if n_from == 1 and n_to == 1:
@@ -299,10 +335,10 @@ def _make_interpolators(from_rings, from_closed, to_rings, to_closed, msl):
             from_rings[0], from_closed[0], to_rings[0], to_closed[0], msl
         )
         return [fn], [closed]
-    if n_from == 1:
+    if n_from == 1 and tile:
         fns = separate(from_rings[0], to_rings, msl, string=False)
         return fns, list(to_closed)
-    if n_to == 1:
+    if n_to == 1 and tile:
         fns = combine(from_rings, to_rings[0], msl, string=False)
         return fns, list(from_closed)
     count = max(n_from, n_to)
