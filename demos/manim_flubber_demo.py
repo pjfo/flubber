@@ -4,6 +4,7 @@ Render with:
 
     manim -pql demos/manim_flubber_demo.py FlubberDemo
     manim -pql demos/manim_flubber_demo.py FlubberVsTransform
+    manim -pql demos/manim_flubber_demo.py StarInStar
 
 Requires `pip install flubber[manim]`.
 """
@@ -14,9 +15,11 @@ from manim import (
     GREEN,
     LEFT,
     ORANGE,
+    PI,
     PURPLE,
     RED,
     RIGHT,
+    TAU,
     TEAL,
     UP,
     YELLOW,
@@ -94,3 +97,50 @@ class FlubberVsTransform(Scene):
             run_time=2,
         )
         self.wait(0.5)
+
+
+class StarInStar(Scene):
+    """A small star nested in a large one grows to fill it.
+
+    The inner star is rotated by 36 degrees (PI/5) so its points aim at the
+    troughs of the outer star, and sized so its tips exactly touch them.
+    Left: Manim's Transform. Right: FlubberTransform.
+    """
+
+    OUTER_RADIUS = 1.7
+    TROUGH_RADIUS = 0.75  # the outer star's inner radius
+
+    def make_stars(self, center):
+        outer = Star(
+            n=5,
+            outer_radius=self.OUTER_RADIUS,
+            inner_radius=self.TROUGH_RADIUS,
+            start_angle=TAU / 4,
+            color=TEAL,
+            fill_opacity=0.85,
+        ).shift(center)
+        inner = Star(
+            n=5,
+            # tips reach exactly to the outer star's troughs, proportions kept
+            outer_radius=self.TROUGH_RADIUS,
+            inner_radius=self.TROUGH_RADIUS**2 / self.OUTER_RADIUS,
+            start_angle=TAU / 4 + PI / 5,  # points aim at the outer troughs
+            color=YELLOW,
+            fill_opacity=0.85,
+        ).shift(center)
+        # faint outline of the target so the silhouette stays visible
+        ghost = outer.copy().set_fill(opacity=0).set_stroke(TEAL, width=2, opacity=0.4)
+        return inner, outer, ghost
+
+    def construct(self):
+        inner_l, outer_l, ghost_l = self.make_stars(3 * LEFT)
+        inner_r, outer_r, ghost_r = self.make_stars(3 * RIGHT)
+
+        self.add(ghost_l, ghost_r, inner_l, inner_r)
+        self.wait(0.4)
+        self.play(
+            Transform(inner_l, outer_l),
+            FlubberTransform(inner_r, outer_r),
+            run_time=2.5,
+        )
+        self.wait(0.6)
