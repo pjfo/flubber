@@ -63,11 +63,53 @@ anim = FuncAnimation(fig, lambda f: patch.set_xy(interpolator(f / 60)), frames=6
 plt.show()
 ```
 
+### Using with ManimCE
+
+The optional `flubber.manim` module integrates with [Manim Community Edition](https://www.manim.community/), providing `FlubberTransform` — a drop-in alternative to Manim's `Transform` that morphs shape outlines with flubber instead of Manim's point alignment:
+
+```sh
+pip install flubber[manim]
+```
+
+(Installing Manim itself may need system packages — on Debian/Ubuntu, `apt install libpango1.0-dev pkg-config python3-dev ffmpeg` — see the [Manim installation docs](https://docs.manim.community/en/stable/installation.html).)
+
+```python
+from manim import Scene, Circle, Star
+from flubber.manim import FlubberTransform
+
+class Morph(Scene):
+    def construct(self):
+        circle = Circle(radius=1.5)
+        self.add(circle)
+        self.play(FlubberTransform(circle, Star(outer_radius=1.5)))
+```
+
+`FlubberTransform(mobject, target, max_segment_length=None, replace_mobject_with_target_in_scene=False, **animation_kwargs)` handles any combination of subpath counts automatically: one-to-one shapes use `interpolate`, one-to-many uses `separate`, many-to-one uses `combine`, and unequal many-to-many pads the smaller side and uses `interpolate_all`. `VGroup`s work — the whole family's subpaths are morphed.
+
+Helpers `vmobject_to_rings(vmob, max_segment_length=None)`, `rings_to_vmobject(rings, z=0.0, template=None)`, and `apply_rings(vmob, rings, z=0.0)` convert between VMobject subpaths and flubber rings if you want to drive the core flubber API yourself (e.g. with a `ValueTracker` and an updater).
+
+Notes:
+
+* Here `max_segment_length` is in **Manim scene units**, not SVG pixels; when omitted it defaults to 1/50 of the shapes' combined bounding box, which roughly matches the density flubber's default of `10` gives a typical SVG.
+* During the morph the mobject renders as a single flat-styled outline (fill/stroke are interpolated between the two shapes' styles); when the animation finishes it becomes an exact copy of the target, restoring per-submobject styles. `lag_ratio` has no effect.
+* Open subpaths are treated as closed rings; holes render as separate filled shapes while morphing (flubber has no hole support).
+* Don't feed raw SVG path strings (y-down pixel coordinates) into the same morph as scene-space mobjects — convert them with Manim's `SVGMobject` first.
+
+Try the demo scenes (pre-rendered videos are on the
+**[manim example page](https://pjfo.github.io/flubber/manim.html)**):
+
+```sh
+manim -pql demos/manim_flubber_demo.py FlubberDemo
+manim -pql demos/manim_flubber_demo.py FlubberVsTransform
+```
+
 ### Demo
 
 **[Live demo page](https://pjfo.github.io/flubber/)** — every animation frame
 on it is precomputed by the Python package (regenerated and deployed from
-`master` by GitHub Actions, which also runs the test suite).
+`master` by GitHub Actions, which also runs the test suite). The site also
+hosts the **[manim example page](https://pjfo.github.io/flubber/manim.html)**
+with the pre-rendered `FlubberTransform` videos and their source.
 
 To build it locally instead:
 
