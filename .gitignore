@@ -5,6 +5,7 @@ dist/
 build/
 .pytest_cache/
 .venv/
+media/
 junk/*
 .DS_Store
 *.log
