@@ -151,7 +151,7 @@ PAGE = """<!DOCTYPE html>
 <p class="note">Every frame below is an SVG path string precomputed by the
 <b>Python</b> flubber package ({version}); this page only plays them back.
 Regenerate with <code>python demos/generate_demo.py</code>. Click any canvas
-to pause/resume.</p>
+to pause/resume. Also see: <a href="manim.html">the manim example</a>.</p>
 
 <h2>interpolate / to_circle / to_rect — medley</h2>
 <p class="note">star → circle → heart → rectangle → California → star</p>

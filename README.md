@@ -95,7 +95,8 @@ Notes:
 * Open subpaths are treated as closed rings; holes render as separate filled shapes while morphing (flubber has no hole support).
 * Don't feed raw SVG path strings (y-down pixel coordinates) into the same morph as scene-space mobjects — convert them with Manim's `SVGMobject` first.
 
-Try the demo scenes:
+Try the demo scenes (pre-rendered videos are on the
+**[manim example page](https://pjfo.github.io/flubber/manim.html)**):
 
 ```sh
 manim -pql demos/manim_flubber_demo.py FlubberDemo
@@ -106,7 +107,9 @@ manim -pql demos/manim_flubber_demo.py FlubberVsTransform
 
 **[Live demo page](https://pjfo.github.io/flubber/)** — every animation frame
 on it is precomputed by the Python package (regenerated and deployed from
-`master` by GitHub Actions, which also runs the test suite).
+`master` by GitHub Actions, which also runs the test suite). The site also
+hosts the **[manim example page](https://pjfo.github.io/flubber/manim.html)**
+with the pre-rendered `FlubberTransform` videos and their source.
 
 To build it locally instead:
 
